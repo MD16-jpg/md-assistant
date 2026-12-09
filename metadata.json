@@ -1,0 +1,6 @@
+{
+  "name": "MD Assistant",
+  "description": "Calm, sharp multilingual executive AI assistant for business, writing, analysis, coding, and productivity.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

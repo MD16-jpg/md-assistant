@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">MD Assistant</string>
+    <string name="auth_tagline">Calm, sharp executive assistant and analyst.</string>
+    <string name="nav_desk">Desk</string>
+    <string name="nav_voice">Voice</string>
+    <string name="nav_threads">Threads</string>
+    <string name="nav_briefs">Briefs</string>
+    <string name="nav_context">Context</string>
+    <string name="cd_md_emblem">MD Assistant monogram</string>
+    <string name="cd_attach_image">Attach photo for analysis</string>
+    <string name="cd_send_message">Send prompt to MD</string>
+    <string name="cd_stop_generation">Stop generating response</string>
+    <string name="cd_copy_block">Copy ready-to-use text</string>
+    <string name="cd_save_brief">Save to Briefs</string>
+    <string name="cd_new_brief">Start new brief</string>
+    <string name="cd_voice_mic">Speak to MD</string>
+    <string name="cd_speak_aloud">Read response aloud</string>
+    <string name="cd_stop_speaking">Stop reading aloud</string>
+</resources>

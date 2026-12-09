@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in [
+        'GENERAL',
+        'BUSINESS',
+        'WRITING',
+        'ANALYSIS',
+        'CODING',
+        'LEARNING',
+        'PRODUCTIVITY',
+        'TRANSLATION'
+      ];
+    }
+
+    function isValidLanguageStyle(style) {
+      return style is string && style in [
+        'AUTO',
+        'ENGLISH',
+        'GUJARATI',
+        'GUJLISH',
+        'HINDI',
+        'HINGLISH'
+      ];
+    }
+
+    function isValidExecutiveProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.displayName is string && data.displayName.size() <= 100 &&
+             data.businessName is string && data.businessName.size() <= 150 &&
+             data.goals is string && data.goals.size() <= 1000 &&
+             data.preferences is string && data.preferences.size() <= 1000 &&
+             isValidLanguageStyle(data.languageStyle) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidConversation(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             isValidCategory(data.category) &&
+             data.lastPreview is string && data.lastPreview.size() <= 240 &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 5000 &&
+             data.pinned is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidChatMessage(data, conversationId) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.conversationId is string && data.conversationId == conversationId &&
+             data.role is string && data.role in ['user', 'model'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 40000 &&
+             data.hasImageAttachment is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidSavedDraft(data) {
+      return data.userId is string && data.userId == request.auth.uid &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isValidCategory(data.category) &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 40000 &&
+             data.sourceConversationId is string && data.sourceConversationId.size() <= 128 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/profile/{docId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(docId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       docId == 'context' &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'businessName', 'goals',
+                         'preferences', 'languageStyle', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'businessName', 'goals',
+                         'preferences', 'languageStyle', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidExecutiveProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(docId) &&
+                       docId == 'context' &&
+                       isValidExecutiveProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'businessName', 'goals',
+                         'preferences', 'languageStyle', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(docId);
+    }
+
+    match /users/{userId}/conversations/{conversationId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(conversationId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(conversationId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'category', 'lastPreview',
+                         'messageCount', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'category', 'lastPreview',
+                         'messageCount', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidConversation(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt && (
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'lastPreview', 'messageCount', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'pinned', 'updatedAt'
+                         ]) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(conversationId);
+
+      match /messages/{messageId} {
+        allow list: if isOwner(userId) && isValidId(conversationId);
+        allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'conversationId', 'role', 'content',
+                           'hasImageAttachment', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'conversationId', 'role', 'content',
+                           'hasImageAttachment', 'createdAt'
+                         ]) &&
+                         isValidChatMessage(incoming(), conversationId) &&
+                         existsAfter(/databases/$(database)/documents/users/$(userId)/conversations/$(conversationId));
+
+        allow update: if false;
+
+        allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+      }
+    }
+
+    match /users/{userId}/saved_drafts/{draftId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(draftId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(draftId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'category', 'content',
+                         'sourceConversationId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'category', 'content',
+                         'sourceConversationId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSavedDraft(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(draftId) &&
+                       isValidSavedDraft(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'category', 'content', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(draftId);
+    }
+  }
+}
