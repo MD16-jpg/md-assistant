@@ -1,4 +1,3 @@
-
 name: Build MD Assistant APK
 
 on:
@@ -20,7 +19,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-- name: Generate Debug Keystore
+
+      - name: Generate Debug Keystore
         run: |
           keytool -genkeypair -v \
             -keystore debug.keystore \
@@ -31,6 +31,7 @@ jobs:
             -keysize 2048 \
             -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US"
+
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
@@ -39,3 +40,4 @@ jobs:
         with:
           name: MD-Assistant-APK
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
